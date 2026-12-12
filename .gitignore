@@ -10,6 +10,7 @@
 *.userosscache
 *.sln.docstates
 *.env
+.secrets/
 
 # User-specific files (MonoDevelop/Xamarin Studio)
 *.userprefs
@@ -416,3 +417,6 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+
+# Respaldos de bases de datos
+*.bak

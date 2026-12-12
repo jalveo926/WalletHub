@@ -1,0 +1,222 @@
+version: "3.9"
+
+services:
+
+  database:
+    image: wallethub-database:swarm-secrets
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Express"
+    secrets:
+      - source: db_password
+        target: db_password
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    networks:
+      data:
+        aliases:
+          - database
+          - db.wallethub.internal
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/1433'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    stop_grace_period: 60s
+    deploy:
+      replicas: 1
+      endpoint_mode: dnsrr
+      placement:
+        constraints:
+          - node.role == manager
+      restart_policy:
+        condition: on-failure
+
+  api:
+    image: wallethub-api:swarm-secrets
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+    secrets:
+      - source: db_password
+        target: db_password
+      - source: jwt_key
+        target: jwt_key
+    networks:
+      backend:
+        aliases:
+          - api.wallethub.internal
+      data:
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      replicas: 2
+      endpoint_mode: dnsrr
+      placement:
+        constraints:
+          - node.role == manager
+      restart_policy:
+        condition: on-failure
+
+  web:
+    image: wallethub-web:swarm
+    networks:
+      - frontend
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    deploy:
+      replicas: 2
+      endpoint_mode: dnsrr
+      placement:
+        constraints:
+          - node.role == manager
+      restart_policy:
+        condition: on-failure
+
+  balanceador:
+    image: wallethub-balanceador:swarm
+    ports:
+      - target: 80
+        published: 80
+        protocol: tcp
+        mode: ingress
+    networks:
+      - backend
+      - frontend
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      restart_policy:
+        condition: on-failure
+
+  bastion:
+    image: wallethub-bastion:swarm
+    ports:
+      - target: 22
+        published: 2222
+        protocol: tcp
+        mode: host
+    secrets:
+      - source: bastion_authorized_keys
+        target: authorized_keys
+        mode: 0444
+    volumes:
+      - bastion_host_keys:/etc/ssh/host_keys
+    networks:
+      backend:
+        aliases:
+          - bastion.wallethub.internal
+      data:
+      management:
+    healthcheck:
+      test: ["CMD-SHELL", "ss -lnt | grep -q ':22 '"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    deploy:
+      replicas: 1
+      endpoint_mode: dnsrr
+      placement:
+        constraints:
+          - node.role == manager
+      restart_policy:
+        condition: on-failure
+
+  monitor:
+    image: netdata/netdata:stable
+    ports:
+      - target: 19999
+        published: 19999
+        protocol: tcp
+        mode: host
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /etc/passwd:/host/etc/passwd:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - netdata_config:/etc/netdata
+      - netdata_lib:/var/lib/netdata
+      - netdata_cache:/var/cache/netdata
+    cap_add:
+      - SYS_PTRACE
+      - NET_ADMIN
+    networks:
+      management:
+        aliases:
+          - monitoreo.wallethub.internal
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      restart_policy:
+        condition: on-failure
+
+networks:
+  backend:
+    external: true
+    name: wallethub_backend
+
+  frontend:
+    external: true
+    name: wallethub_frontend
+
+  data:
+    external: true
+    name: wallethub_data
+
+  management:
+    external: true
+    name: wallethub_management
+
+volumes:
+  sqlserver_data:
+    external: true
+    name: wallethub_sqlserver_data
+
+  bastion_host_keys:
+    external: true
+    name: wallethub_bastion_host_keys
+
+  netdata_config:
+    external: true
+    name: wallethub_netdata_config
+
+  netdata_lib:
+    external: true
+    name: wallethub_netdata_lib
+
+  netdata_cache:
+    external: true
+    name: wallethub_netdata_cache
+
+secrets:
+  db_password:
+    name: wallethub_db_password_v2
+    external: true
+
+  jwt_key:
+    name: wallethub_jwt_key_v2
+    external: true
+
+  bastion_authorized_keys:
+    name: wallethub_bastion_authorized_keys_v1
+    external: true

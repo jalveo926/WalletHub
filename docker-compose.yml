@@ -1,0 +1,132 @@
+name: wallethub
+
+services:
+  database:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Express
+      MSSQL_SA_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env}
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    networks:
+      data_net:
+        ipv4_address: 192.168.10.34
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/1433'"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+    restart: unless-stopped
+
+  dns:
+    build: ./infraestructura/dns
+    image: ${DNS_IMAGE:-wallethub-dns:1.0}
+    networks:
+      backend_net:
+        ipv4_address: 192.168.10.5
+    healthcheck:
+      test: ["CMD", "nslookup", "dns.wallethub.internal", "127.0.0.1"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+  api:
+    image: wallethub-api:local
+    build:
+      context: ./backend/WalletHub/WalletHub
+      dockerfile: Dockerfile
+    environment: &api_env
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: "Server=database,1433;Database=WallethubDB;User Id=sa;Password=${DB_PASSWORD:?Define DB_PASSWORD en .env};TrustServerCertificate=True;MultipleActiveResultSets=true"
+      Jwt__Key: ${JWT_KEY:?Define JWT_KEY en .env}
+    depends_on:
+      database:
+        condition: service_healthy
+      dns:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      backend_net:
+        ipv4_address: 192.168.10.8
+      data_net:
+        ipv4_address: 192.168.10.36
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  migrate:
+    image: wallethub-api:local
+    pull_policy: never
+    command: ["--migrate-only"]
+    environment: *api_env
+    depends_on:
+      database:
+        condition: service_healthy
+    networks:
+      - data_net
+    restart: "no"
+
+  web:
+    build: ./frontend
+    ports:
+      - "${WEB_PORT:-3000}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      frontend_net:
+        ipv4_address: 192.168.10.18
+      backend_net:
+        ipv4_address: 192.168.10.6
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+networks:
+  backend_net:
+    name: backend_net
+    internal: true
+    ipam:
+      config:
+        - subnet: 192.168.10.0/28
+          gateway: 192.168.10.1
+          ip_range: 192.168.10.8/29
+  frontend_net:
+    name: frontend_net
+    ipam:
+      config:
+        - subnet: 192.168.10.16/28
+          gateway: 192.168.10.17
+          ip_range: 192.168.10.24/29
+  data_net:
+    name: data_net
+    internal: true
+    ipam:
+      config:
+        - subnet: 192.168.10.32/29
+          gateway: 192.168.10.33
+          ip_range: 192.168.10.36/30
+  management_net:
+    name: management_net
+    ipam:
+      config:
+        - subnet: 192.168.10.40/29
+          gateway: 192.168.10.41
+          ip_range: 192.168.10.44/30
+
+volumes:
+  sqlserver_data:

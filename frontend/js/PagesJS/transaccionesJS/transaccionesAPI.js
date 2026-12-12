@@ -1,4 +1,4 @@
-const API_URL = 'https://localhost:7258/api';
+const API_URL = '/api';
 
 const token = localStorage.getItem("token");
 

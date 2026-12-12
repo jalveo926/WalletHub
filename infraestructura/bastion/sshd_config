@@ -1,0 +1,17 @@
+Port 22
+AddressFamily any
+ListenAddress 0.0.0.0
+HostKey /etc/ssh/host_keys/ssh_host_ed25519_key
+PermitRootLogin no
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+UsePAM no
+AllowUsers wallethub
+AllowTcpForwarding local
+AllowAgentForwarding no
+X11Forwarding no
+PermitOpen api.wallethub.internal:8080 db.wallethub.internal:1433
+GatewayPorts no
+PidFile /run/sshd.pid
+Subsystem sftp internal-sftp

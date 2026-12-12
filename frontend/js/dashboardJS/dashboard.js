@@ -23,7 +23,7 @@ function obtenerRango(opcion) { //Función para que devuelva las fechas de inici
 
 //FUNCIONES PARA CREAR GRAFICAS
 
-const API_URL = 'https://localhost:7258/api'; 
+const API_URL = '/api';
 const token = localStorage.getItem("token"); /* Obtener token del almacenamiento local */
 let chartIngresosVsGastos = null;
 let chartGastosPorCategoria = null;

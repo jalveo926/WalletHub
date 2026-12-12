@@ -1,0 +1,49 @@
+# Contenedores de PRUEBA que simulan los servicios de los demas integrantes.
+# Se usan junto con compose.redes.yml. No forman parte del stack final.
+x-prueba: &prueba
+  image: ${TEST_IMAGE:-alpine:3.22}
+  init: true
+
+services:
+  frontend:
+    <<: *prueba
+    command: ["nc", "-lk", "-p", "80", "-e", "/bin/true"]
+    deploy: { replicas: 2 }
+    networks: [frontend_net]
+
+  backend:
+    <<: *prueba
+    command: ["nc", "-lk", "-p", "8080", "-e", "/bin/true"]
+    deploy: { replicas: 2 }
+    dns: [192.168.10.5]
+    networks: [backend_net, data_net]
+
+  database:
+    <<: *prueba
+    command: ["nc", "-lk", "-p", "1433", "-e", "/bin/true"]
+    networks:
+      data_net: { ipv4_address: 192.168.10.34 }
+
+  balanceador:
+    <<: *prueba
+    command: ["nc", "-lk", "-p", "80", "-e", "/bin/true"]
+    dns: [192.168.10.5]
+    networks:
+      frontend_net: { ipv4_address: 192.168.10.18 }
+      backend_net:  { ipv4_address: 192.168.10.6 }
+
+  bastion:
+    <<: *prueba
+    command: ["nc", "-lk", "-p", "22", "-e", "/bin/true"]
+    dns: [192.168.10.5]
+    networks:
+      frontend_net:   { ipv4_address: 192.168.10.22 }
+      backend_net:    { ipv4_address: 192.168.10.7 }
+      data_net:       { ipv4_address: 192.168.10.35 }
+      management_net: { ipv4_address: 192.168.10.42 }
+
+  monitoreo:
+    <<: *prueba
+    command: ["nc", "-lk", "-p", "19999", "-e", "/bin/true"]
+    networks:
+      management_net: { ipv4_address: 192.168.10.43 }
