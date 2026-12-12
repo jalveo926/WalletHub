@@ -1,0 +1,47 @@
+# Redes y DNS de WalletHub (integrante 3)
+name: wallethub
+
+networks:
+  backend_net:
+    name: backend_net
+    internal: true            # sin salida a Internet
+    ipam:
+      config:
+        - subnet: 192.168.10.0/28
+          gateway: 192.168.10.1
+          ip_range: 192.168.10.8/29      # IP dinamicas (replicas)
+  frontend_net:
+    name: frontend_net
+    ipam:
+      config:
+        - subnet: 192.168.10.16/28
+          gateway: 192.168.10.17
+          ip_range: 192.168.10.24/29
+  data_net:
+    name: data_net
+    internal: true
+    ipam:
+      config:
+        - subnet: 192.168.10.32/29
+          gateway: 192.168.10.33
+          ip_range: 192.168.10.36/30
+  management_net:
+    name: management_net
+    ipam:
+      config:
+        - subnet: 192.168.10.40/29
+          gateway: 192.168.10.41
+          ip_range: 192.168.10.44/30
+
+services:
+  dns:
+    build: ../dns
+    image: ${DNS_IMAGE:-wallethub-dns:1.0}
+    restart: unless-stopped
+    networks:
+      backend_net: { ipv4_address: 192.168.10.5 }
+    healthcheck:
+      test: ["CMD", "nslookup", "dns.wallethub.internal", "127.0.0.1"]
+      interval: 10s
+      timeout: 3s
+      retries: 3

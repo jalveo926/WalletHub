@@ -1,0 +1,6 @@
+# Evita que Windows convierta a CRLF los archivos que leen los contenedores Linux
+*.conf  text eol=lf
+*.hosts text eol=lf
+*.yml   text eol=lf
+*.sh    text eol=lf
+Dockerfile text eol=lf

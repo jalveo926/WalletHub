@@ -1,4 +1,4 @@
-const API_URL = 'https://localhost:7258/api'; // URL base de la API
+const API_URL = '/api'; // URL base de la API
 let transacciones = []; // Almacena todas las transacciones cargadas
 
 //CARGAR RESUMEN

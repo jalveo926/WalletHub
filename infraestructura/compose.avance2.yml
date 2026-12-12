@@ -1,0 +1,72 @@
+services:
+  bastion:
+    build: ./infraestructura/bastion
+    image: wallethub-bastion:1.0
+    ports:
+      - "${BASTION_PORT:-2222}:22"
+    volumes:
+      - ./.secrets/authorized_keys:/run/secrets/authorized_keys:ro
+      - bastion_host_keys:/etc/ssh/host_keys
+    dns:
+      - 192.168.10.5
+    networks:
+      backend_net:
+        ipv4_address: 192.168.10.7
+      data_net:
+        ipv4_address: 192.168.10.35
+      management_net:
+        ipv4_address: 192.168.10.42
+    healthcheck:
+      test: ["CMD", "sh", "-c", "ss -lnt | grep -q ':22 '"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+  monitor:
+    image: netdata/netdata:stable
+    ports:
+      - "127.0.0.1:${MONITOR_PORT:-19999}:19999"
+    hostname: wallethub-monitor
+    cap_add:
+      - SYS_PTRACE
+      - NET_ADMIN
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /etc/passwd:/host/etc/passwd:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - netdata_config:/etc/netdata
+      - netdata_lib:/var/lib/netdata
+      - netdata_cache:/var/cache/netdata
+    networks:
+      management_net:
+        ipv4_address: 192.168.10.43
+    restart: unless-stopped
+
+  capture:
+    profiles: ["capture"]
+    build: ./infraestructura/monitoreo/captura
+    image: wallethub-capture:1.0
+    network_mode: service:api
+    cap_add:
+      - NET_RAW
+      - NET_ADMIN
+    depends_on:
+      api:
+        condition: service_healthy
+
+networks:
+  backend_net:
+    name: backend_net
+  data_net:
+    name: data_net
+  management_net:
+    name: management_net
+
+volumes:
+  bastion_host_keys:
+  netdata_config:
+  netdata_lib:
+  netdata_cache:

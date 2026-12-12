@@ -13,11 +13,15 @@ using QuestPDF.Infrastructure;
 //Licencia para poder generar los PDFs
 QuestPDF.Settings.License = LicenseType.Community;
 
-var builder = WebApplication.CreateBuilder(args);
+const string migrationFlag = "--migrate-only";
+var migrateOnly = args.Contains(migrationFlag);
+var appArgs = args.Where(arg => arg != migrationFlag).ToArray();
+
+var builder = WebApplication.CreateBuilder(appArgs);
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// Configuraci髇 para la JWT
+// Configuraci贸n para la JWT
 var key = builder.Configuration["Jwt:Key"];
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -38,15 +42,15 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         //Esto es para que cuando intentes hacer cosas sin estar autenticado o autorizado te mande errores personalizados al front
         options.Events = new JwtBearerEvents
         {
-            // Error de autenticaci髇 (token expirado o corrupto)
+            // Error de autenticaci贸n (token expirado o corrupto)
             OnAuthenticationFailed = context =>
             {
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                 context.Response.ContentType = "application/json";
 
                 string mensaje = context.Exception is SecurityTokenExpiredException
-                    ? "Tu sesi髇 ha expirado. Por favor inicia sesi髇 nuevamente."
-                    : "El token enviado no es v醠ido.";
+                    ? "Tu sesi贸n ha expirado. Por favor inicia sesi贸n nuevamente."
+                    : "El token enviado no es v谩lido.";
 
                 var respuesta = System.Text.Json.JsonSerializer.Serialize(new
                 {
@@ -61,7 +65,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             // No autenticado 401
             OnChallenge = context =>
             {
-                // Si hay una excepci髇 previa (como token expirado), NO vuelvas a escribir respuesta
+                // Si hay una excepci贸n previa (como token expirado), NO vuelvas a escribir respuesta
                 if (context.AuthenticateFailure != null)
                 {
                     context.HandleResponse(); // evita que OnChallenge procese
@@ -75,15 +79,15 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
                 var respuesta = System.Text.Json.JsonSerializer.Serialize(new
                 {
-                    mensaje = "Debes iniciar sesi髇 para acceder a este recurso.",
-                    error = "Token no enviado, inv醠ido o expirado."
+                    mensaje = "Debes iniciar sesi贸n para acceder a este recurso.",
+                    error = "Token no enviado, inv谩lido o expirado."
                 });
 
                 return context.Response.WriteAsync(respuesta);
             },
 
 
-            // Token v醠ido pero sin permisos 403
+            // Token v谩lido pero sin permisos 403
             OnForbidden = context =>
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
@@ -91,7 +95,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
                 var respuesta = System.Text.Json.JsonSerializer.Serialize(new
                 {
-                    mensaje = "No tienes permisos para ejecutar esta acci髇.",
+                    mensaje = "No tienes permisos para ejecutar esta acci贸n.",
                     error = "Acceso denegado."
                 });
 
@@ -102,7 +106,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
     });
 
-//Personalizaci髇 de SWAGGER para probar los tokens JWT
+//Personalizaci贸n de SWAGGER para probar los tokens JWT
 builder.Services.AddSwaggerGen(c =>
 {
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
@@ -112,7 +116,7 @@ builder.Services.AddSwaggerGen(c =>
         Scheme = "Bearer",
         BearerFormat = "JWT",
         In = ParameterLocation.Header,
-        Description = "Token JWT. Escribe: Bearer {tu token}", //Este mensaje sale en la pesta馻 arriba de los controladores en Swagger no es chatgpt >:c
+        Description = "Token JWT. Escribe: Bearer {tu token}", //Este mensaje sale en la pesta帽a arriba de los controladores en Swagger no es chatgpt >:c
     });
 
     c.AddSecurityRequirement(new OpenApiSecurityRequirement
@@ -179,11 +183,36 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseHttpsRedirection();
+// En Docker el HTTPS termina en el proxy; dentro de la red privada se usa HTTP.
+if (app.Environment.IsDevelopment())
+    app.UseHttpsRedirection();
 app.UseCors("AllowFrontend");
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapGet("/healthz", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+
+if (migrateOnly)
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+
+    for (var intento = 1; ; intento++)
+    {
+        try
+        {
+            await db.Database.MigrateAsync();
+            logger.LogInformation("Migraciones de WalletHub completadas.");
+            return;
+        }
+        catch (Exception ex) when (intento < 12)
+        {
+            logger.LogWarning(ex, "Fall贸 la migraci贸n (intento {Intento}/12).", intento);
+            await Task.Delay(TimeSpan.FromSeconds(5));
+        }
+    }
+}
 
 app.Run();

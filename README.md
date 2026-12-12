@@ -1,75 +1,105 @@
-# 💼 WalletHub
+# WalletHub
 
-> Tu centro de comando financiero personal
+Aplicación web de gestión de billeteras desarrollada con frontend, API ASP.NET Core y SQL Server. El proyecto utiliza Docker para empaquetar sus componentes y Docker Swarm para orquestar los servicios, administrar réplicas y distribuir solicitudes mediante Nginx.
 
-Una aplicación moderna y potente que transforma la manera en que gestionas tu dinero. Visualiza, analiza y exporta tus finanzas con solo unos clics.
+## Arquitectura
 
----
+El despliegue final está compuesto por:
 
-## ✨ ¿Por qué WalletHub?
+| Servicio | Réplicas | Función |
+|---|---:|---|
+| Balanceador Nginx | 1 | Punto de entrada HTTP y distribución del tráfico |
+| Frontend | 2 | Interfaz web |
+| API | 2 | Lógica de negocio y servicios backend |
+| SQL Server | 1 | Persistencia de datos |
+| Bastion | 1 | Acceso administrativo mediante SSH |
+| Netdata | 1 | Monitoreo de recursos |
 
-🔐 **Seguro y Personal** - Tus datos protegidos con autenticación robusta
+La infraestructura utiliza cuatro redes overlay segmentadas: Frontend, Backend, Data y Management. Las credenciales sensibles se administran mediante Docker Secrets.
 
-💸 **Control Total** - Registra cada ingreso y gasto al instante
+La implementación actual se ejecuta en un único nodo Docker Swarm. Las réplicas permiten distribuir solicitudes entre varias instancias, pero no representan alta disponibilidad entre servidores físicos independientes.
 
-🎨 **Categorías Inteligentes** - Organiza tu dinero como tú quieras
+## Requisitos
 
-📊 **Dashboard en Vivo** - Conoce tu balance en tiempo real
+- Git.
+- Docker Desktop con Docker Engine iniciado, o Docker Engine compatible con Swarm.
+- Docker CLI.
+- Recursos suficientes de CPU y memoria para ejecutar SQL Server y los demás servicios.
+- OpenSSH para generar y utilizar las llaves del bastión.
 
-📈 **Visualizaciones Potentes** - Gráficos que cuentan la historia de tu dinero
+## Obtener el proyecto
 
-📤 **Exporta Todo** - Lleva tus datos a PDF cuando quieras
+Clona el repositorio:
 
----
+```bash
+git clone https://github.com/Jessz3/WalletHub-Redes.git
+cd WalletHub-Redes
+```
 
-## 🛠️ Construido con lo mejor
+La implementación de orquestación se encuentra en la rama:
 
-**Backend:** C# · .NET · SQL Server · Entity Framework
+```bash
+git checkout feature/orquestacion
+```
 
-**Frontend:** HTML5 · CSS3 · JavaScript · Chart.js
+Si ya tienes el repositorio clonado:
 
-**Extras:** PDFSharp para reportes
+```bash
+git fetch origin
+git checkout feature/orquestacion
+git pull origin feature/orquestacion
+```
 
----
+## Despliegue
 
-## 💡 Funcionalidades Core
+El despliegue final utiliza Docker Swarm. Clonar el repositorio no transfiere automáticamente las imágenes construidas, los secretos, los volúmenes ni los datos de SQL Server.
 
-- ✅ Registro de ingresos y gastos con validación en tiempo real
-- ✅ Categorías personalizables que se adaptan a tu estilo de vida
-- ✅ Dashboard interactivo con tu balance actualizado
-- ✅ Reportes visuales que revelan patrones de gasto
-- ✅ Exportación instantánea a PDF
-- ✅ Filtros por fecha y tipo para análisis profundo
+Cada equipo debe preparar su propio entorno Docker.
 
----
+Consulta el manual técnico:
 
-## 🎯 Próximamente
+**[Manual de orquestación con Docker Swarm](infraestructura/README-ORQUESTACION.md)**
 
-- 🌙 Modo oscuro
-- 📱 App móvil
-- 🔔 Alertas de presupuesto
-- 🏦 Integración bancaria
-- 📅 Pagos recurrentes
-- 📈 Exportaci[on a .xslx
+## Accesos del entorno desplegado
 
----
+| Componente | Dirección |
+|---|---|
+| WalletHub | http://localhost |
+| Portainer | https://localhost:9443 |
+| Netdata | http://localhost:19999 |
+| Bastion SSH | `localhost:2222` |
 
-## 🤝 ¿Quieres contribuir?
+Los puertos administrativos deben mantenerse restringidos a equipos y redes autorizados. SQL Server no se publica directamente al host.
 
-¡Las pull requests son bienvenidas! Siéntete libre de mejorar el proyecto.
+## Estructura del repositorio
 
----
+- `frontend/`: interfaz web y configuración Nginx del frontend.
+- `backend/WalletHub/WalletHub/`: API ASP.NET Core.
+- `database/`: recursos relacionados con la base de datos.
+- `infraestructura/balanceador/`: configuración y Dockerfile del balanceador Nginx.
+- `infraestructura/bastion/`: configuración del acceso SSH.
+- `infraestructura/monitoreo/`: recursos de monitoreo y captura.
+- `infraestructura/redes/`: documentación y recursos de redes.
+- `infraestructura/stack/`: Dockerfiles, entrypoints y archivo principal del stack Swarm.
+- `infraestructura/portainer/`: stack de administración de Portainer.
 
-## 📄 Licencia
+## Tecnologías principales
 
-MIT License - Úsalo, modifícalo, mejóralo.
+- Docker Engine y Docker Swarm.
+- Docker Compose para el entorno previo de desarrollo.
+- Nginx.
+- ASP.NET Core 8.
+- SQL Server 2022 Express.
+- Docker Secrets.
+- Redes overlay.
+- OpenSSH.
+- Netdata.
+- Portainer.
 
----
+## Consideraciones de seguridad
 
-<div align="center">
-
-**Hecho con ❤️ para personas que quieren control financiero real**
-
-⭐ Dale una estrella si te sirvió
-
-</div>
+- No subir archivos `.env`, claves privadas, contraseñas ni archivos locales de secretos.
+- Utilizar Docker Secrets para las credenciales del despliegue Swarm.
+- No publicar SQL Server directamente a Internet.
+- Restringir los puertos de administración.
+- No eliminar volúmenes persistentes durante una detención normal.

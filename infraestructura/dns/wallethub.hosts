@@ -1,0 +1,15 @@
+# IP segun el Avance 1. dnsmasq esta solo en backend_net (192.168.10.5)
+192.168.10.5   dns.wallethub.internal
+
+# La aplicacion y la API entran por el balanceador
+192.168.10.18  app.wallethub.internal
+192.168.10.8   api.wallethub.internal
+
+192.168.10.34  db.wallethub.internal
+
+# Bastión multi-homed: administración, backend y datos. No se conecta a frontend_net.
+192.168.10.7   bastion.wallethub.internal
+192.168.10.35  bastion.wallethub.internal
+192.168.10.42  bastion.wallethub.internal
+
+192.168.10.43  monitoreo.wallethub.internal
